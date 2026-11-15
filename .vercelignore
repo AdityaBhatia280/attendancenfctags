@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+.local
+.data
+.agents
+.git
+node_modules
+coverage
+*.dump
+*.pem
+*service-account*.json

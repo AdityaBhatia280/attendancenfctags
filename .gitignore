@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.data/
+.local/
+coverage/
+*.dump
+*.pem
+*service-account*.json
+.taste-skill/
+.vercel/
+public/
+.agents/
