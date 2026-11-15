@@ -1,5 +1,7 @@
 # Administrator guide
 
+Members can sign in with email or their generated user ID, such as `adityab`; both use their existing password. The member roster and Profile show each ID. Duplicate name combinations get a numeric suffix, and roster renames do not change IDs. Remembered login renews on authenticated use, so members normally open the shared entry link and press Check in/out without typing credentials again. The default inactivity window is one year, adjustable up to 400 days. Keep the production domain and SESSION_SECRET stable across deployments.
+
 ## Enrollment and account access
 
 Create an approved member in Members with a unique stable member ID, names, optional approved email, student/mentor type, optional graduation year, subteams, season and approval state. Issue an invitation only after verifying the person belongs on the roster. The 48-hour link is bound to that member and cannot be redeemed twice or applied to another identity. Copy it to a trusted direct delivery channel; no email is sent. The member sets a 12+ character password and signs in. Pending users cannot self-record attendance. Duplicate IDs/emails/accounts are rejected; resolve the roster/account explicitly without merging history.

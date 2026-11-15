@@ -1,10 +1,12 @@
 import express from "express";
 import { resolve } from "node:path";
 import { createApp } from "./server/app.js";
+import { config } from "./server/config.js";
 
 // Vercel's Express entry point. The normal npm start server remains unchanged.
 // Vercel serves public/assets through its CDN; application routes return the SPA.
 const app = express();
+if (config.production) app.set("trust proxy", 1);
 // Generated public assets are not always collected by Vercel's CDN when the
 // Express builder runs a custom build. Keep an explicit, narrowly scoped fallback.
 app.get("/assets/:filename", (req, res) => {

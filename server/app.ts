@@ -72,12 +72,13 @@ export function createApp() {
         createTableIfMissing: false,
       }),
       resave: false,
+      rolling: true,
       saveUninitialized: false,
       cookie: {
         httpOnly: true,
         sameSite: "lax",
         secure: config.production,
-        maxAge: 30 * 86400000,
+        maxAge: 365 * 86400000,
       },
     }),
   );
@@ -121,19 +122,28 @@ export function createApp() {
   });
   app.post("/api/auth/login", async (req, res) => {
     await rateLimit(`login:${req.ip}`, 30, 900);
-    const { email, password } = z
-      .object({ email: z.email(), password: z.string().min(1).max(200) })
+    const { identifier, email, password } = z
+      .object({
+        identifier: z.string().trim().min(1).max(254).optional(),
+        email: z.email().optional(),
+        password: z.string().min(1).max(200),
+      })
+      .refine((v) => !!(v.identifier || v.email), {
+        message: "Enter your email or user ID.",
+        path: ["identifier"],
+      })
       .parse(req.body);
+    const login = (identifier || email!).trim().toLowerCase();
     const u = (
       await pool.query(
-        "SELECT u.*,m.active FROM users u JOIN members m ON m.id=u.member_id WHERE lower(u.email)=lower($1)",
-        [email],
+        "SELECT u.*,m.active FROM users u JOIN members m ON m.id=u.member_id WHERE lower(u.email)=$1 OR u.username=$1",
+        [login],
       )
     ).rows[0];
     if (!u || !(await verifyPassword(password, u.password_hash)) || !u.active)
       throw new AppError(
         "INVALID_CREDENTIALS",
-        "Email or password is incorrect, or the account is inactive.",
+        "Email / user ID or password is incorrect, or the account is inactive.",
         401,
       );
     await new Promise<void>((resolve, reject) =>
@@ -151,6 +161,8 @@ export function createApp() {
       ok: true,
       csrf: req.session.csrf,
       returnTo: safeReturn(req.body.returnTo),
+      username: u.username,
+      role: u.role,
     });
   });
   app.post("/api/auth/logout", async (req, res) => {
@@ -232,7 +244,12 @@ export function createApp() {
             inv.id,
             "enrollment",
           );
-        return { ok: true };
+        const account = (
+          await db.query("SELECT username FROM users WHERE member_id=$1", [
+            m.id,
+          ])
+        ).rows[0];
+        return { ok: true, username: account.username };
       }),
     );
     res.json(result);
@@ -588,7 +605,7 @@ export function createApp() {
     const search = String(req.query.search || "");
     const members = (
       await pool.query(
-        `SELECT m.*,u.id AS user_id,u.role,u.email AS account_email,(SELECT count(*) FROM invitations i WHERE i.member_id=m.id AND i.redeemed_at IS NULL AND i.expires_at>now()) AS active_invitations FROM members m LEFT JOIN users u ON u.member_id=m.id WHERE concat_ws(' ',m.member_code,m.first_name,m.last_name,m.preferred_name) ILIKE $1 ORDER BY m.active DESC,m.last_name LIMIT 1000`,
+        `SELECT m.*,u.id AS user_id,u.role,u.username,u.email AS account_email,(SELECT count(*) FROM invitations i WHERE i.member_id=m.id AND i.redeemed_at IS NULL AND i.expires_at>now()) AS active_invitations FROM members m LEFT JOIN users u ON u.member_id=m.id WHERE concat_ws(' ',m.member_code,m.first_name,m.last_name,m.preferred_name,u.username) ILIKE $1 ORDER BY m.active DESC,m.last_name LIMIT 1000`,
         [`%${search}%`],
       )
     ).rows;
@@ -598,7 +615,7 @@ export function createApp() {
     const mid = id(req.params.id);
     const m = (
       await pool.query(
-        "SELECT m.*,u.role,u.email AS account_email,u.id AS user_id FROM members m LEFT JOIN users u ON u.member_id=m.id WHERE m.id=$1",
+        "SELECT m.*,u.role,u.username,u.email AS account_email,u.id AS user_id FROM members m LEFT JOIN users u ON u.member_id=m.id WHERE m.id=$1",
         [mid],
       )
     ).rows[0];
@@ -1394,7 +1411,7 @@ export function createApp() {
             seasonEnd: z.iso.date(),
             subteams: z.array(z.string().min(1).max(80)).max(30),
             reviewHours: z.number().min(1).max(24),
-            sessionDays: z.number().int().min(1).max(60),
+            sessionDays: z.number().int().min(1).max(400),
             allowUnscheduled: z.boolean(),
             roomCodeRequired: z.boolean(),
             displayNames: z.boolean(),

@@ -6,7 +6,7 @@ import {
 } from "node:crypto";
 import { promisify } from "node:util";
 import type { Request, Response, NextFunction } from "express";
-import { AppError, pool, transaction } from "./db.js";
+import { AppError, pool, transaction, settings } from "./db.js";
 const scrypt = promisify(_scrypt);
 export const hashToken = (s: string) =>
   createHash("sha256").update(s).digest("hex");
@@ -35,6 +35,7 @@ export type Identity = {
   last_name: string;
   preferred_name: string;
   email: string;
+  username: string;
   subteams: string[];
   member_code: string;
   season: string;
@@ -61,13 +62,18 @@ export async function authenticate(
   try {
     if (req.session.userId) {
       const { rows } = await pool.query(
-        "SELECT u.id,u.member_id,u.role,u.auth_version,u.email,m.active,m.approval,m.first_name,m.last_name,m.preferred_name,m.subteams,m.member_code,m.season,m.preferences FROM users u JOIN members m ON m.id=u.member_id WHERE u.id=$1",
+        "SELECT u.id,u.member_id,u.role,u.auth_version,u.email,u.username,m.active,m.approval,m.first_name,m.last_name,m.preferred_name,m.subteams,m.member_code,m.season,m.preferences FROM users u JOIN members m ON m.id=u.member_id WHERE u.id=$1",
         [req.session.userId],
       );
       const u = rows[0];
-      if (u && u.auth_version === req.session.authVersion && u.active)
+      if (u && u.auth_version === req.session.authVersion && u.active) {
         req.identity = u;
-      else req.session.destroy(() => {});
+        req.session.cookie.maxAge =
+          Math.min(
+            400,
+            Math.max(1, Number((await settings()).value.sessionDays) || 365),
+          ) * 86400000;
+      } else req.session.destroy(() => {});
     }
     next();
   } catch (e) {

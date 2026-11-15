@@ -249,9 +249,15 @@ function Clock({ since }: { since?: string }) {
   }, []);
   return (
     <>
-      {since
-        ? duration((now - +new Date(since)) / 1000)
-        : DateTime.fromMillis(now).setZone(activeZone).toFormat("h:mm:ss a")}
+      {since ? (
+        duration((now - +new Date(since)) / 1000)
+      ) : (
+        <time dateTime={new Date(now).toISOString()}>
+          {DateTime.fromMillis(now)
+            .setZone(activeZone)
+            .toFormat("h:mm:ss a ZZZZ")}
+        </time>
+      )}
     </>
   );
 }
@@ -556,13 +562,19 @@ function Login() {
     const form = new FormData(e.currentTarget);
     try {
       const r = await api("/auth/login", {
-        email: form.get("email"),
+        identifier: form.get("identifier"),
         password: form.get("password"),
         returnTo,
       });
       setCsrf(r.csrf);
       await app.refresh();
-      nav(r.returnTo === "/" ? "/me" : r.returnTo);
+      nav(
+        r.returnTo === "/" || r.returnTo === "/me"
+          ? r.role === "member"
+            ? "/me"
+            : "/admin"
+          : r.returnTo,
+      );
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -594,17 +606,23 @@ function Login() {
       </section>
       <section className="login-form">
         <div>
+          <div className="login-clock">
+            <Clock />
+          </div>
           <Badge green>Team access</Badge>
           <h2>Good to see you.</h2>
           <p className="muted">Sign in to your Radicubs account.</p>
           <form onSubmit={submit}>
             <label className="field">
-              Email
+              Email or user ID
               <input
-                name="email"
-                type="email"
+                name="identifier"
+                type="text"
                 required
                 autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="adityab or your email"
               />
             </label>
             <label className="field">
@@ -623,8 +641,8 @@ function Login() {
             </button>
           </form>
           <p className="fine">
-            Your login lasts up to {app.settings.sessionDays} days. You can
-            revoke it at any time.
+            Stay signed in on this browser. Your saved login renews as you use
+            the app, so returning visits go straight to attendance.
           </p>
           <details>
             <summary>Need an account or password reset?</summary>
@@ -656,6 +674,7 @@ function Redeem() {
     history.replaceState(null, "", "/redeem");
   }, []);
   const [done, setDone] = useState(false);
+  const [activatedAccount, setActivatedAccount] = useState<any>(null);
   return (
     <div className="redeem">
       <p className="brand">
@@ -663,7 +682,13 @@ function Redeem() {
       </p>
       {done ? (
         <Panel title="Your account is ready">
-          <p>Sign in with your approved email and new password.</p>
+          <p>Sign in with your email or user ID and new password.</p>
+          {activatedAccount?.username && (
+            <p>
+              Your user ID:{" "}
+              <strong className="mono">{activatedAccount.username}</strong>
+            </p>
+          )}
           <button
             className="primary"
             onClick={() => nav("/login?returnTo=/tap/room")}
@@ -685,10 +710,11 @@ function Redeem() {
           onClose={() => nav("/login")}
           submit="Set password"
           onSubmit={async (b) => {
-            await api("/auth/redeem", {
+            const account = await api("/auth/redeem", {
               token: t.current,
               password: b.password,
             });
+            setActivatedAccount(account);
             setDone(true);
             await app.refresh();
             return { ok: true };
@@ -810,6 +836,9 @@ function Shell() {
             </strong>
           </div>
           <div className="topbar-right">
+            <span className="top-clock" aria-label="Current local time">
+              <Clock />
+            </span>
             <span className="top-date">
               {date(new Date().toISOString(), "ccc, MMM d, yyyy")}
             </span>
@@ -2490,6 +2519,7 @@ function Members() {
                   <td>
                     {m.role ||
                       (Number(m.active_invitations) ? "Invited" : "No account")}
+                    {m.username && <small>User ID: {m.username}</small>}
                   </td>
                   <td>
                     <Badge green={m.active && m.approval === "approved"}>
@@ -4127,6 +4157,8 @@ function Profile() {
         <dl className="profile-dl">
           <dt>Account email</dt>
           <dd>{app.user.email}</dd>
+          <dt>User ID</dt>
+          <dd className="mono">{app.user.username}</dd>
           <dt>Account binding</dt>
           <dd>Approved invitation / recovery</dd>
           <dt>Role</dt>
@@ -4163,8 +4195,9 @@ function Profile() {
         </div>
         <p className="fine">
           Signing out all sessions requires signing in again on every browser,
-          including this one. Saved login lasts up to {app.settings.sessionDays}{" "}
-          days. An NFC link may open a different browser than your PWA.
+          including this one. Saved login renews while you use this browser.
+          Clearing cookies, private browsing, or using a different browser can
+          require sign-in again.
         </p>
       </Panel>
       <Panel title="Help with attendance">
@@ -4233,10 +4266,10 @@ function TeamSettings() {
     },
     {
       name: "sessionDays",
-      label: "Login duration in days",
+      label: "Remember login after inactivity (days)",
       type: "number",
       min: 1,
-      max: 60,
+      max: 400,
     },
     {
       name: "allowUnscheduled",
@@ -4373,8 +4406,8 @@ function TeamSettings() {
                 <strong>{cfg.reviewHours} hours</strong>
               </div>
               <div className="simple-row">
-                <span>Persistent login</span>
-                <strong>{cfg.sessionDays} days</strong>
+                <span>Remembered login</span>
+                <strong>Renews on use</strong>
               </div>
               <div className="simple-row">
                 <span>Default timezone</span>

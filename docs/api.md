@@ -7,7 +7,7 @@ Errors are `{error:{code,message}}`. Codes include `UNAUTHENTICATED`, `FORBIDDEN
 | Endpoint | Access / input |
 | --- | --- |
 | GET `/bootstrap` | CSRF, current identity, non-secret team policy |
-| POST `/auth/login` | email, password, allowlisted returnTo; rotates session |
+| POST `/auth/login` | identifier (email or user ID), password, allowlisted returnTo; legacy email field also supported; rotates session and establishes renewable saved login |
 | POST `/auth/redeem` | single-use invitation/recovery token, password (12+ chars) |
 | POST `/auth/logout`, `/auth/revoke` | current / all sessions |
 | GET `/me`, `/history`, `/sessions/:id` | own records; staff may read team records |

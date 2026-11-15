@@ -4,6 +4,8 @@ PostgreSQL-backed attendance for one shared NFC URL. Members authenticate, then 
 
 ## Windows / VS Code quick start
 
+Sign-in accepts either email or a stable user ID (first name + last initial, with a number for duplicates). Your ID appears in Profile and the staff member roster. Saved login renews while you use the same browser, with a one-year inactivity default; browser cookie clearing, sign-out, revocation, or a different browser can still require sign-in. A live local clock appears on the login page and in the app header.
+
 For online hosting, follow [Vercel + hosted PostgreSQL setup](docs/vercel-setup.md). QR attendance is already supported in Admin → Settings after the production URL is configured; QR and NFC use the same entry URL.
 
 Requires Node.js **22.15+** and npm. The optional embedded PostgreSQL helper installs supported platform binaries from npm; it is real PostgreSQL, not an in-memory imitation. For production use a separately operated PostgreSQL server.

@@ -103,6 +103,92 @@ afterAll(async () => {
   await owner.end();
 });
 describe("real PostgreSQL authentication and attendance", () => {
+  it("accepts a stable case-insensitive user ID and renews saved login across tab requests", async () => {
+    const fresh = request.agent(app);
+    const boot = (await fresh.get("/api/bootstrap")).body;
+    const login = await fresh
+      .post("/api/auth/login")
+      .set("x-csrf-token", boot.csrf)
+      .send({
+        identifier: member.u.username.toUpperCase(),
+        password,
+        returnTo: "/tap/room",
+      });
+    expect(login.status, login.text).toBe(200);
+    expect(login.body.username).toBe(member.u.username);
+    const cookie = (login.headers["set-cookie"] as unknown as string[]).find(
+      (s: string) => s.startsWith("radicubs.sid="),
+    )!;
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Lax");
+    const expires = new Date(cookie.match(/Expires=([^;]+)/)![1]);
+    expect(expires.getTime() - Date.now()).toBeGreaterThan(300 * 86400000);
+    const oldExpiry = new Date(Date.now() + 86400000).toISOString();
+    await db.pool.query(
+      "UPDATE auth_sessions SET expire=($2::text)::timestamptz,sess=jsonb_set(sess::jsonb,'{cookie,expires}',to_jsonb($2::text))::json WHERE sess->>'userId'=$1",
+      [member.u.id, oldExpiry],
+    );
+    const next = await request(app)
+      .get("/api/bootstrap")
+      .set("Cookie", cookie.split(";")[0]);
+    expect(next.body.user.member_id).toBe(member.m.id);
+    expect(
+      (next.headers["set-cookie"] as unknown as string[]).some((s: string) =>
+        s.startsWith("radicubs.sid="),
+      ),
+    ).toBe(true);
+    const renewed = (
+      await db.pool.query(
+        "SELECT expire FROM auth_sessions WHERE sess->>'userId'=$1 ORDER BY expire DESC LIMIT 1",
+        [member.u.id],
+      )
+    ).rows[0];
+    expect(+new Date(renewed.expire) - Date.now()).toBeGreaterThan(
+      300 * 86400000,
+    );
+  });
+  it("assigns unique first-name/last-initial IDs and retains them after roster name edits", async () => {
+    const ids = [];
+    for (let i = 0; i < 2; i++) {
+      const mid = (
+        await db.pool.query(
+          "INSERT INTO members(member_code,first_name,last_name,email) VALUES($1,'Avery','Brown',$2) RETURNING id",
+          [randomUUID(), `${randomUUID()}@example.test`],
+        )
+      ).rows[0].id;
+      const account = (
+        await db.pool.query(
+          "INSERT INTO users(member_id,email,password_hash) SELECT id,email,$2 FROM members WHERE id=$1 RETURNING username",
+          [mid, passwordHash],
+        )
+      ).rows[0];
+      ids.push({ mid, username: account.username });
+    }
+    expect(ids.map((i) => i.username)).toEqual(["averyb", "averyb2"]);
+    await db.pool.query("UPDATE members SET first_name='Renamed' WHERE id=$1", [
+      ids[0].mid,
+    ]);
+    expect(
+      (
+        await db.pool.query("SELECT username FROM users WHERE member_id=$1", [
+          ids[0].mid,
+        ])
+      ).rows[0].username,
+    ).toBe("averyb");
+  });
+  it("still requires the password when signing in with a user ID", async () => {
+    const agent = request.agent(app),
+      csrf = (await agent.get("/api/bootstrap")).body.csrf;
+    expect(
+      (
+        await agent
+          .post("/api/auth/login")
+          .set("x-csrf-token", csrf)
+          .send({ identifier: member.u.username })
+      ).status,
+    ).toBe(400);
+    expect((await agent.get("/api/bootstrap")).body.user).toBe(null);
+  });
   it("counts rejected attempts while still replaying committed receipts under the limit", async () => {
     const u = await newMember(),
       key = randomUUID();

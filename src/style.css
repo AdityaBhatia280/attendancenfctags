@@ -2166,3 +2166,32 @@ textarea[aria-invalid="true"] {
   font-size: 11px;
   line-height: 1.6;
 }
+.top-clock,
+.login-clock {
+  font-family: "Space Mono", monospace;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #d3d3d3;
+}
+.login-clock {
+  margin-bottom: 24px;
+  text-align: right;
+}
+.top-clock {
+  min-width: 145px;
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .breadcrumb {
+    display: none;
+  }
+  .topbar-right {
+    margin-left: auto;
+    gap: 8px;
+  }
+  .top-clock {
+    font-size: 11px;
+    min-width: 0;
+  }
+}

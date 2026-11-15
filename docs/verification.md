@@ -1,5 +1,7 @@
 # Verification record
 
+Remembered-login follow-up: 34 tests pass, including case-insensitive user-ID sign-in, uniqueness/stability of generated IDs, password enforcement, and renewal of browser cookies plus PostgreSQL session expiry when another tab opens. Migration 003 adds usernames and upgrades the legacy login default without changing credentials, roles or attendance. The login page/header also display a live clock.
+
 Vercel/QR follow-up: added a root Express function export, explicit Express preset, Node 22 requirement, generated CDN assets, and a small Vercel database connection cap. `npm run build:vercel` passes locally. The suite now includes Vercel-entry API authorization and the protected QR endpoint/public-URL prerequisite. No Vercel account/project or hosted database was provisioned or deployed; see vercel-setup.md for those steps. A regression check of the existing attendance features remains part of the suite.
 
 Verified using the workspace's Windows environment and a real PostgreSQL 18 local cluster. No pre-existing attendance records or credentials were present. Generated fictional data lives in the ignored local development database. Tests create uniquely named disposable databases; they do not reset the development database.
