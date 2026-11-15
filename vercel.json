@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
   "buildCommand": "npm run build:vercel",
-  "functions": { "app.ts": { "includeFiles": "public/index.html" } }
+  "functions": { "app.ts": { "includeFiles": "public/**" } }
 }

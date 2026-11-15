@@ -3,6 +3,7 @@ import pg from "pg";
 import request from "supertest";
 import { randomUUID } from "node:crypto";
 import { DateTime } from "luxon";
+import { mkdir, writeFile, unlink } from "node:fs/promises";
 const baseUrl =
   process.env.DATABASE_URL ||
   "postgresql://radicubs:local-development-only@127.0.0.1:54329/radicubs";
@@ -460,6 +461,25 @@ describe("audited administration and lifecycle", () => {
   });
 });
 describe("calendar, reporting, privacy and imports", () => {
+  it("serves built JavaScript as JavaScript and never returns the SPA for missing assets", async () => {
+    const { default: entry } = await import("../app");
+    const filename = `vercel-asset-${randomUUID()}.js`;
+    const path = `public/assets/${filename}`;
+    await mkdir("public/assets", { recursive: true });
+    await writeFile(path, "export const regression = true;", { flag: "wx" });
+    try {
+      const asset = await request(entry).get(`/assets/${filename}`);
+      expect(asset.status, asset.text).toBe(200);
+      expect(asset.headers["content-type"]).toMatch(/javascript/);
+      expect(asset.text).toContain("export const regression");
+      expect(
+        (await request(entry).get("/assets/missing-regression-asset.js"))
+          .status,
+      ).toBe(404);
+    } finally {
+      await unlink(path);
+    }
+  });
   it("serves the Vercel application entry and preserves the protected API", async () => {
     const { default: entry } = await import("../app");
     expect((await request(entry).get("/api/health")).body.ok).toBe(true);
